@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Galaxia de Nuestro Amor</title>
+<meta name="description" content="Galaxia interactiva de frases de cariño 💘">
+<meta property="og:title" content="Galaxia para ti">
+<meta property="og:description" content="Una galaxia interactiva con palabras de cariño 💖">
+<meta property="og:image" content="og-cover.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  html,body{margin:0;height:100%;background:#05000f;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+  #galaxy-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .pill{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;white-space:nowrap;
+        background:rgba(190,120,255,.12);border:1px solid rgba(255,170,230,.3);color:#fff;font-size:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .hint{position:fixed;right:10px;bottom:10px;font-size:11px;color:#ffc2ec;opacity:.8;background:rgba(0,0,0,.35);padding:6px 8px;border-radius:8px}
+  .error{position:fixed;inset:auto 10px 60px 10px;background:#260015;color:#ffd9f7;border:1px solid #ff8ae5;border-radius:10px;padding:10px;font-size:12px;display:none}
+  #fx{position:fixed;inset:0;pointer-events:none}
+  #label{position:fixed;pointer-events:none;color:#fff;font-size:12px;padding:3px 9px;border-radius:999px;background:rgba(40,10,70,.7);border:1px solid rgba(255,170,230,.4);transform:translate(-50%,-165%);display:none;white-space:nowrap}
+
+  /* Ventana de cada planeta */
+  #modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:rgba(10,0,25,.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:10}
+  #modal.open{display:flex}
+  .card{width:min(520px,100%);max-height:86vh;overflow:auto;box-sizing:border-box;padding:22px;border-radius:18px;color:#fff;
+        background:linear-gradient(160deg,rgba(70,20,120,.92),rgba(120,30,110,.88));border:1px solid rgba(255,170,230,.35);box-shadow:0 10px 50px rgba(190,80,255,.35);animation:pop .22s ease-out}
+  @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+  @media (prefers-reduced-motion:reduce){.card{animation:none}}
+  .card h2{margin:0 0 10px;font-size:22px}
+  .card p{margin:0 0 14px;line-height:1.55;font-size:15px;white-space:pre-line}
+  .pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+  .pics img,.pics .ph{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:rgba(255,255,255,.08)}
+  .pics .ph{display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;padding:6px;box-sizing:border-box;border:1px dashed rgba(255,255,255,.35);color:#ffd9f7}
+  .links{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+  .links a{color:#fff;text-decoration:none;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2)}
+  .links a:hover,.links a:focus-visible{background:rgba(255,255,255,.22)}
+  .close{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:14px;cursor:pointer}
+  .close:focus-visible{outline:2px solid #ffc2ec}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+<canvas id="galaxy-canvas"></canvas>
+<canvas id="fx"></canvas>
+<div class="pill">PARA TI, ANDREA 💖</div>
+<div class="hint">Toca un planeta 🪐 · aléjate y mira desde arriba</div>
+<div id="label"></div>
+<div id="err" class="error"></div>
+
+<div id="modal" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2 id="mTitle"></h2>
+    <p id="mText"></p>
+    <div class="pics" id="mPics"></div>
+    <div class="links" id="mLinks"></div>
+    <button class="close" id="mClose">Cerrar</button>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   ✏️ EDITA AQUÍ TUS PLANETAS
+   - pos: [distancia al centro, ángulo en grados, altura]
+   - images: nombres de tus fotos (súbelas junto a este archivo). Si no existen se ve un recuadro de ayuda.
+   - links: enlaces a canciones, videos, etc.
+   - Puedes agregar o quitar planetas libremente.
+   ===================================================================== */
+const PLANETS = [
+  { name:"Nuestros recuerdos", size:6,   colors:["#ff9ad5","#b46bff"], pos:[490, 20, 0],
+    title:"Nuestros recuerdos 📸", text:"Aquí puedes escribir una historia o un recuerdo especial.",
+    images:["foto1.jpg","foto2.jpg","foto3.jpg"], links:[] },
+  { name:"Nuestra canción",   size:5,   colors:["#c58bff","#ff7fc8"], pos:[640, 65, 0],
+    title:"Nuestras canciones 🎶", text:"La canción que escuchamos juntos.",
+    images:[], links:[{label:"🎧 Escuchar en YouTube", url:"https://www.youtube.com/"},{label:"🎧 Escuchar en Spotify", url:"https://open.spotify.com/playlist/6en2vw0kn34i3ochri1ywh?si=eldIU-v4S-2LkRhxTHSlhw"}] },
+  { name:"Una carta",         size:7,   colors:["#ffb3e6","#8a4dff"], pos:[810,110, 0], ring:true,
+    title:"Una carta para ti 💌", text:"Querido amor:\n\nDesde que todo esto inicio no supe como sobrellevar todo, no sabía como reaccionar al inicio, y con el tiempo me hiciste aceptar cosas de mí cada vez más y más, cosas que ni yo sabía que tenía en mí o que podía hacer, ver o sentir. Déjame decirte que eres mucho más especial para mí de lo que crees, me sorprende lo mucho que puedes aguantarme, lo considerada que eres, lo increíblemente resiliente que eres, y lo muy bonito que amas, no sé cuantas veces me lo repito a mí mismo pero nunca creí encontrar a alguien tan maravillosa contigo, alguien tan hermosa, divertida, ocurrente, preciosa, tierna, centrada, atenta, y sobre todo, a alguien que no se rinda tan rápido. gracias por estar conmigo, no pieso dejarte mi amor, de verdad estaré aquí el tiempo que sea necesario porque te amo. Eres mi novia y, espero en un futuro, mi esposa...\n\nTe amo.",
+    images:[], links:[] },
+  { name:"Nuestras fotos",    size:5.5, colors:["#ff8ad8","#6f3dff"], pos:[490,160, 0],
+    title:"Nuestras fotos 💜", text:"Mis favoritas de nosotros.",
+    images:["foto4.jpg","foto5.jpg"], links:[] },
+  { name:"Promesas",          size:4.5, colors:["#e0a3ff","#ff6fb5"], pos:[640,205, 0],
+    title:"Mis promesas ✨", text:"1. Cuidarte siempre.\n2. Estar siempre para ti.\n3. Nunca faltarte.\n4. Alegrarte los días.\n5. Nunca dejar que estés triste.\n6. Recordarte lo especial que eres.\n7. Casarme contigo.\n8.",
+    images:[], links:[] },
+  { name:"Sorpresa",          size:4,   colors:["#fff0fb","#c07bff"], pos:[810,250, 0],
+    title:"Sorpresa 🎁", text:"Aquí puedes poner lo que quieras: un video, un poema, un link…",
+    images:[], links:[{label:"🎬 Ver video", url:"https://www.youtube.com/"}] },
+  { name:"Nuestro futuro",    size:5,   colors:["#ffd0f0","#7a3dff"], pos:[490,300, 0],
+    title:"Nuestro futuro 🌙", text:"Pues aunque suene muy apresurado, no sé como decirlo, sé que te lo digo muy seguido, pero genuinamente quisiera tener una familia contigo, pasar mi vida contigo, quiero vivir muchas muchas cosas contigo, no quiero dejarte por nada del mundo, me hacer muy feliz y de verdad  nunca creí encontrar a alguien tan increíble contigo, te amo y no quiero que todo esto acabe",
+    images:[], links:[] },
+  { name:"Mensaje secreto",   size:5.5, colors:["#c58bff","#ff8ad8"], pos:[640,340, 0], ring:true,
+    title:"Mensaje secreto 🔐", text:"Escribe aquí lo que quieras.",
+    images:[], links:[] },
+];
+
+const PHRASES = ["mi amor✨", "pemchomcha", "mi bebé", "mi lucecita", "mi gymrat✨", "mi abogada favorita", "mi todo", "hermosa", "6767", "te amo💜 ", "amo tus ojos", "amo tu carita", "amo tu forma de ser", "a ver pegame", "mi estrella mas brillante", "mi razon de sonreir", "pequeñita", "esquivo esquivo", "mi tranquilidad", "mi persona favorita", "mi rolito de canela espolvoreado con sal del himalaya", "gracias por todo", "TE AMOOOOOOOOO", "RARITA RARITA XP", "gracias por ser mi novia", "BEMBIMTA PEMCHOMCHA", "cómo me aguantas tanto?"];
+/* ===================================================================== */
+
+(function(){
+const err = document.getElementById('err');
+const showError = m => { err.textContent = m; err.style.display = 'block'; };
+
+try{
+  const t = document.createElement('canvas');
+  if(!(t.getContext('webgl') || t.getContext('experimental-webgl'))) throw 0;
+}catch(e){ showError('WebGL parece desactivado. Prueba con Chrome/Edge/Firefox o activa la aceleración por hardware.'); return; }
+
+try{
+const R = 170;                       // radio de la galaxia (antes 82)
+const canvas = document.getElementById('galaxy-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio||1));
+renderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 1, 30000);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.minDistance = 15; controls.maxDistance = 6500;
+
+function setCam(){
+  const mobile = innerWidth < 768 || innerWidth < innerHeight;
+  camera.fov = mobile ? 90 : 70;
+  controls.target.set(0, 0, 0);
+  camera.position.set(0, mobile ? 260 : 190, mobile ? 1550 : 1150);
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); controls.update();
+} setCam();
+
+/* ---------- texturas ---------- */
+function softDot(){
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.35,'rgba(255,255,255,.55)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c);
+}
+const dot = softDot();
+
+function bgTexture(W=2048, H=1024){
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#030008'; g.fillRect(0,0,W,H);
+  const rnd = (a,b) => a + Math.random()*(b-a);
+  // nebulosas: nubes grandes y suaves en morado, magenta, rosa y azul
+  const neb = ['150,60,230','220,80,190','90,60,220','255,130,210','60,90,230'];
+  g.globalCompositeOperation = 'lighter';
+  for(let i=0;i<46;i++){
+    const x = rnd(0,W), y = rnd(0,H), r = rnd(90,340), col = neb[(Math.random()*neb.length)|0];
+    const gr = g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,'rgba('+col+','+rnd(.05,.14)+')'); gr.addColorStop(.5,'rgba('+col+','+rnd(.02,.05)+')'); gr.addColorStop(1,'rgba('+col+',0)');
+    g.fillStyle = gr; g.fillRect(x-r,y-r,r*2,r*2);
+  }
+  // banda de Vía Láctea inclinada, con polvo y muchas estrellitas
+  const slope = .22, band = i => H*.5 + (i/W-.5)*H*slope*2;
+  for(let i=0;i<70;i++){
+    const x = rnd(0,W), y = band(x)+rnd(-60,60), r = rnd(70,200);
+    const gr = g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,'rgba(210,150,255,.09)'); gr.addColorStop(1,'rgba(210,150,255,0)');
+    g.fillStyle = gr; g.fillRect(x-r,y-r,r*2,r*2);
+  }
+  // estrellas con temperaturas de color reales (azuladas, blancas, doradas, rosadas)
+  const tints = ['170,195,255','225,232,255','255,255,255','255,238,205','255,205,170','255,180,225'];
+  function star(x,y,rad,a){
+    const col = tints[(Math.random()*tints.length)|0];
+    const gr = g.createRadialGradient(x,y,0,x,y,rad*3);
+    gr.addColorStop(0,'rgba(255,255,255,'+a+')'); gr.addColorStop(.25,'rgba('+col+','+a*.6+')'); gr.addColorStop(1,'rgba('+col+',0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x,y,rad*3,0,Math.PI*2); g.fill();
+  }
+  for(let i=0;i<9000;i++){ star(rnd(0,W), rnd(0,H), rnd(.3,.8), rnd(.25,.8)); }                    // campo general
+  for(let i=0;i<9000;i++){ const x = rnd(0,W); star(x, band(x)+(Math.random()+Math.random()+Math.random()-1.5)*110, rnd(.3,.7), rnd(.2,.6)); } // densas en la banda
+  for(let i=0;i<260;i++){ star(rnd(0,W), rnd(0,H), rnd(.9,1.6), rnd(.7,1)); }                      // estrellas brillantes
+  for(let i=0;i<22;i++){                                                                           // las más brillantes, con destello
+    const x = rnd(0,W), y = rnd(0,H); star(x,y,2.2,1);
+    g.strokeStyle = 'rgba(255,230,255,.35)'; g.lineWidth = .8; g.beginPath();
+    g.moveTo(x-12,y); g.lineTo(x+12,y); g.moveTo(x,y-12); g.lineTo(x,y+12); g.stroke();
+  }
+  g.globalCompositeOperation = 'source-over';
+  return new THREE.CanvasTexture(c);
+}
+const starTex = bgTexture(); starTex.anisotropy = 4; starTex.wrapS = starTex.wrapT = THREE.RepeatWrapping;
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(12000,48,48), new THREE.MeshBasicMaterial({ map:starTex, side:THREE.BackSide })));
+
+const galaxy = new THREE.Group(); scene.add(galaxy);
+
+/* ---------- GALAXIA MASIVA: anillos + espirales, siempre visibles (de lado y desde arriba) ---------- */
+const SR = 1000, GR = 2300;                                         // radio de la galaxia
+const RINGS = [240, 300, 380, 490, 640, 810, 1000];      // aquí viven los planetas
+const gauss = () => Math.random()+Math.random()+Math.random()-1.5;
+// degradado: morado (centro) → rosa → un toque de naranja → amarillo SOLO en el borde exterior
+const STOPS = [[0,0x9b4dff],[.35,0xc65cf0],[.7,0xff6fc0],[.88,0xff9a6a],[1,0xffe14d]].map(([u,h]) => [u, new THREE.Color(h)]);
+const white = new THREE.Color(0xfff6fb), gC = new THREE.Color();
+function grad(u, out){
+  u = Math.min(1, Math.max(0, u));
+  for(let i=1;i<STOPS.length;i++){ if(u <= STOPS[i][0]){ const [u0,c0] = STOPS[i-1], [u1,c1] = STOPS[i]; return out.copy(c0).lerp(c1, (u-u0)/(u1-u0)); } }
+  return out.copy(STOPS[STOPS.length-1][1]);
+}
+function buildPoints(n, fill, size){
+  const p = new Float32Array(n*3), c = new Float32Array(n*3);
+  for(let i=0;i<n;i++){ const o = fill(); p.set(o.p, i*3); grad(o.u, gC).lerp(white, o.w); c.set([gC.r,gC.g,gC.b], i*3); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p,3)); g.setAttribute('color', new THREE.BufferAttribute(c,3));
+  const m = new THREE.PointsMaterial({ size, map:dot, vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; galaxy.add(pts); return m;
+}
+const ringMat = buildPoints(40000, () => {
+  const i = (Math.random()*RINGS.length)|0, a = Math.random()*Math.PI*2, r = RINGS[i] + gauss()*(7+i*6);
+  return { p:[Math.cos(a)*r, gauss()*(4+i*1.5), Math.sin(a)*r], u:r/GR, w:Math.random()*.25 };
+}, 4.2);
+const spiralMat = buildPoints(80000, () => {
+  if(Math.random() < .16){                                 // núcleo brillante (bulbo)
+    const d = Math.abs(gauss())*200, a = Math.random()*Math.PI*2;
+    return { p:[Math.cos(a)*d, gauss()*55*(1-Math.min(1,d/380)), Math.sin(a)*d], u:d/GR*.6, w:.1+Math.random()*.4 };
+  }
+  const d = 20 + Math.pow(Math.random(),.85)*GR, u = d/GR;   // llega hasta GR, mucho más allá del último anillo
+  let a;
+  if(Math.random() < .78){ const q = Math.random(), arm = q<.36 ? 0 : q<.72 ? 2 : q<.86 ? 1 : 3;   // 2 brazos mayores y 2 menores
+    a = arm*Math.PI/2 + 3.2*Math.log(1+d/(GR*.105)) + gauss()*(.1+u*.26); }
+  else a = Math.random()*Math.PI*2;                         // polvo del disco
+  const r = d + gauss()*(10+u*60);
+  return { p:[Math.cos(a)*r, gauss()*20*(1-u*.8), Math.sin(a)*r], u, w:Math.random()<.1 ? .7 : Math.random()*.15 };
+}, 7.5);
+spiralMat.opacity = .55;
+
+// resplandor del disco visto desde arriba (morado en el centro, dorado solo en el borde)
+const discTex = (function(){
+  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);
+  gr.addColorStop(0,'rgba(190,110,255,.6)'); gr.addColorStop(.12,'rgba(200,100,240,.35)'); gr.addColorStop(.45,'rgba(255,110,190,.1)');
+  gr.addColorStop(.85,'rgba(255,200,80,.07)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0,0,S,S); return new THREE.CanvasTexture(c);
+})();
+const discMat = new THREE.MeshBasicMaterial({ map:discTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:0 });
+const discPlane = new THREE.Mesh(new THREE.PlaneGeometry(GR*2.3,GR*2.3), discMat); discPlane.rotation.x = -Math.PI/2; scene.add(discPlane);
+
+// resplandor de los anillos (cada uno con el color de su posición en el degradado)
+const TR = 1100;
+const glowTex = (function(){
+  const S = 2048, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.globalCompositeOperation = 'lighter';
+  const gr = g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2); gr.addColorStop(0,'rgba(190,90,240,.25)'); gr.addColorStop(.6,'rgba(170,70,230,.08)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0,0,S,S);
+  RINGS.forEach(r => {
+    const cc = grad(r/GR, new THREE.Color()), rgb = Math.round(cc.r*255)+','+Math.round(cc.g*255)+','+Math.round(cc.b*255);
+    g.beginPath(); g.arc(S/2,S/2,r/TR*S/2,0,Math.PI*2); g.strokeStyle = 'rgba('+rgb+',.5)'; g.lineWidth = 9; g.shadowColor = 'rgba('+rgb+',1)'; g.shadowBlur = 34; g.stroke();
+  });
+  return new THREE.CanvasTexture(c);
+})();
+const glowMat = new THREE.MeshBasicMaterial({ map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:.9 });
+const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(TR*2,TR*2), glowMat); glowPlane.rotation.x = -Math.PI/2; scene.add(glowPlane);
+
+/* ---------- frases: sobre los anillos y flotando en el cielo ---------- */
+function textTex(text){
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 128; const g = c.getContext('2d');
+  g.font = '800 48px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(230,130,255,.95)'; g.shadowBlur = 24;
+  g.fillStyle = 'rgba(255,238,255,.98)'; g.fillText(text, 512, 64);
+  return new THREE.CanvasTexture(c);
+}
+const texCache = {};
+for(let i=0;i<240;i++){
+  const text = PHRASES[i%PHRASES.length];
+  const tex = texCache[text] || (texCache[text] = textTex(text));
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }));
+  const a = Math.random()*Math.PI*2;
+  if(i%2){ const r = RINGS[(Math.random()*RINGS.length)|0] + gauss()*10; spr.position.set(Math.cos(a)*r, 3+Math.random()*10, Math.sin(a)*r); }
+  else { const r = 220 + Math.random()*980; spr.position.set(Math.cos(a)*r, -420+Math.random()*840, Math.sin(a)*r); }
+  spr.scale.set(320,40,1); galaxy.add(spr);
+}
+
+/* ---------- corazón gigante: una sola pieza redonda, tipo globo/burbuja ---------- */
+const HY = 0;                                     // la galaxia y el corazón están justo en el centro del escenario 3D
+const HSC = 156, HYS = 1.5, HZC = .12, TIPY = -(0.99+HZC)*HSC;   // tamaño, grosor (profundidad) y punta inferior
+galaxy.position.y = HY; glowPlane.position.y = HY; discPlane.position.y = HY;
+const heart = new THREE.Group(); heart.position.set(0, HY, 0); scene.add(heart);
+
+// Corazón hecho 100% de estrellas (superficie + relleno) y el objeto más brillante de toda la escena
+let heartSparkMat;
+(function(){
+  // corazón 3D suave: x²+2.25y²+z²-1 = z·∛(x²+0.1125y²)   (z es "arriba")
+  const H = (x,y,z) => x*x + 2.25*y*y + z*z - 1 - z*Math.cbrt(x*x + .1125*y*y);
+  const nS = 30000, nV = 24000, n = nS+nV, e = 1e-3;
+  const p = new Float32Array(n*3), cl = new Float32Array(n*3);
+  const cV = new THREE.Color(0xc59bff), cP = new THREE.Color(0xff9ade), cW = new THREE.Color(0xffffff), ct = new THREE.Color();
+  let c = 0, guard = 0;
+  while(c < n && guard++ < 2e7){
+    const x = (Math.random()*2-1)*1.2, y = (Math.random()*2-1)*.72, z = -1.05 + Math.random()*2.35, h = H(x,y,z), shell = c < nS;
+    if(shell){
+      if(Math.abs(h) > .06) continue;
+      const gx = (H(x+e,y,z)-H(x-e,y,z))/(2*e), gy = (H(x,y+e,z)-H(x,y-e,z))/(2*e), gz = (H(x,y,z+e)-H(x,y,z-e))/(2*e);
+      if(Math.abs(h)/(Math.hypot(gx,gy,gz) || 1) > .006) continue;      // puntos sobre la superficie
+    } else if(h >= 0) continue;                                          // puntos dentro del volumen
+    p.set([x*HSC, (z-HZC)*HSC, y*HYS*HSC], c*3);
+    ct.copy(cV).lerp(cP, .4+Math.random()*.6).lerp(cW, shell ? .35+Math.random()*.4 : .15+Math.random()*.3); cl.set([ct.r,ct.g,ct.b], c*3);
+    c++;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p,3)); g.setAttribute('color', new THREE.BufferAttribute(cl,3)); g.setDrawRange(0, c);
+  const body = new THREE.Points(g, new THREE.PointsMaterial({ size:7, map:dot, vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending }));
+  body.frustumCulled = false; heart.add(body);
+
+  // destellos en forma de estrella que titilan
+  const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sg = sc.getContext('2d'); sg.translate(64,64);
+  const gr = sg.createRadialGradient(0,0,0,0,0,64); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,200,240,.5)'); gr.addColorStop(1,'rgba(255,200,240,0)');
+  sg.fillStyle = gr; sg.fillRect(-64,-64,128,128); sg.fillStyle = '#fff';
+  [0, Math.PI/2].forEach(a => { sg.beginPath(); sg.ellipse(0,0,62,2.6,a,0,Math.PI*2); sg.fill(); });
+  const sp = new Float32Array(1100*3), sc2 = new Float32Array(1100*3);
+  for(let i=0;i<1100;i++){ const j = Math.floor(Math.random()*nS); sp.set([p[j*3],p[j*3+1],p[j*3+2]], i*3); sc2.set([1,.92,1], i*3); }
+  const sgeo = new THREE.BufferGeometry();
+  sgeo.setAttribute('position', new THREE.BufferAttribute(sp,3)); sgeo.setAttribute('color', new THREE.BufferAttribute(sc2,3));
+  heartSparkMat = new THREE.PointsMaterial({ size:46, map:new THREE.CanvasTexture(sc), vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
+  const sparks = new THREE.Points(sgeo, heartSparkMat); sparks.frustumCulled = false; heart.add(sparks);
+
+  // aureolas de luz alrededor
+  [[560,0xffa8e8,.5],[1000,0xb050ff,.32],[1800,0x8a4dff,.15]].forEach(([sz,col,op]) => {
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map:dot, color:col, transparent:true, opacity:op, depthWrite:false, blending:THREE.AdditiveBlending }));
+    gl.scale.set(sz,sz,1); heart.add(gl);
+  });
+})();
+
+/* ---------- estela masiva bajo el corazón (se expande como un abanico) ---------- */
+const TN = 24000, TLEN = 2800, tPos = new Float32Array(TN*3), tCol = new Float32Array(TN*3), tLife = new Float32Array(TN), tAng = new Float32Array(TN), tRad = new Float32Array(TN), tSpd = new Float32Array(TN);
+for(let i=0;i<TN;i++){ tLife[i] = Math.random(); tAng[i] = Math.random()*6.283; tRad[i] = Math.random()*60; tSpd[i] = .07 + Math.random()*.08; }
+const tGeo = new THREE.BufferGeometry();
+tGeo.setAttribute('position', new THREE.BufferAttribute(tPos,3)); tGeo.setAttribute('color', new THREE.BufferAttribute(tCol,3));
+const trail = new THREE.Points(tGeo, new THREE.PointsMaterial({ size:6.5, map:dot, vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending }));
+trail.frustumCulled = false; scene.add(trail);
+function updateTrail(dt, t){
+  const tip = heart.position.y + 150;        // nace en la parte alta del corazón
+  for(let i=0;i<TN;i++){
+    tLife[i] -= dt*tSpd[i];
+    if(tLife[i] <= 0){ tLife[i] = 1; tAng[i] = Math.random()*6.283; tRad[i] = Math.random()*60; }
+    const l = tLife[i], q = 1-l, a = tAng[i] + q*3 + t*.35, r = tRad[i]*(1+q*4) + Math.pow(q,1.4)*1100, k = Math.pow(l,1.4);
+    tPos[i*3] = Math.cos(a)*r; tPos[i*3+1] = tip - q*TLEN; tPos[i*3+2] = Math.sin(a)*r;
+    tCol[i*3] = (1-.35*q)*k; tCol[i*3+1] = (.7-.3*q)*k; tCol[i*3+2] = .98*k;
+  }
+  tGeo.attributes.position.needsUpdate = true; tGeo.attributes.color.needsUpdate = true;
+}
+
+/* ---------- corazoncitos 3D alrededor ---------- */
+scene.add(new THREE.AmbientLight(0xffffff, .55));
+const l1 = new THREE.DirectionalLight(0xffc4f2, 1.1); l1.position.set(1,1.2,1); scene.add(l1);
+const l2 = new THREE.DirectionalLight(0xa070ff, .8); l2.position.set(-1,-.3,-1); scene.add(l2);
+const hs = new THREE.Shape();
+hs.moveTo(5,5); hs.bezierCurveTo(5,5,4,0,0,0); hs.bezierCurveTo(-6,0,-6,7,-6,7); hs.bezierCurveTo(-6,11,-3,15.4,5,19);
+hs.bezierCurveTo(12,15.4,16,11,16,7); hs.bezierCurveTo(16,7,16,0,10,0); hs.bezierCurveTo(7,0,5,5,5,5);
+const hGeo = new THREE.ExtrudeGeometry(hs, { depth:6, bevelEnabled:true, bevelThickness:2.5, bevelSize:2, bevelSegments:4, curveSegments:14 });
+hGeo.center(); hGeo.rotateZ(Math.PI); hGeo.scale(.05,.05,.05);   // rotateZ(π): lóbulos arriba, punta abajo
+const hCols = [0xff7fc8,0xff9ad5,0xc58bff,0xb46bff,0xffb3e6];
+const smalls = [];
+for(let i=0;i<90;i++){
+  const col = hCols[i%hCols.length];
+  const m = new THREE.Mesh(hGeo, new THREE.MeshStandardMaterial({ color:col, emissive:col, emissiveIntensity:.45, roughness:.35, metalness:.1 }));
+  const nearBig = i < 24;                                   // algunos rodean al corazón grande, el resto a la galaxia
+  m.scale.setScalar(nearBig ? 12+Math.random()*10 : 12+Math.random()*18);
+  smalls.push({ m, a0:Math.random()*Math.PI*2, r: nearBig ? 270+Math.random()*160 : 260+Math.random()*800,
+    y: nearBig ? HY+(Math.random()-.5)*340 : HY-130+Math.random()*260, sp:(nearBig?.05:.03)*(Math.random()<.5?1:-1)*(.6+Math.random()),
+    bob:.6+Math.random(), ph:Math.random()*6, rot:.4+Math.random()*.8 });
+  scene.add(m);
+}
+
+smalls.forEach(h => {
+  const v = Math.abs(h.sp)*h.r, rho = h.m.scale.x*.7;                 // velocidad lineal y radio aproximado del corazón
+  h.axis = new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize();
+  h.w = Math.min(2.2, Math.max(.35, v/rho));                            // gira al mismo ritmo que avanza
+});
+// corazón "burbuja" low poly (esfera facetada deformada con la misma fórmula del corazón central)
+const lpGeo = (function(){
+  const H = (x,y,z) => x*x + 2.25*y*y + z*z - 1 - z*Math.cbrt(x*x + .1125*y*y);
+  const g = new THREE.IcosahedronGeometry(1, 3), pos = g.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const dx = pos.getX(i), dy = pos.getY(i), dz = pos.getZ(i);
+    let lo = 0, hi = 2;
+    for(let k=0;k<24;k++){ const m = (lo+hi)/2; if(H(dx*m, dz*m, dy*m) < 0) lo = m; else hi = m; }
+    const r = (lo+hi)/2;
+    pos.setXYZ(i, dx*r, dy*r - .12, dz*r*1.5);
+  }
+  pos.needsUpdate = true; g.computeVertexNormals(); return g;
+})();
+const LP_COL = 0xff6fc0;                                    // mismo color para todos
+for(let i=0;i<8;i++){                                       // corazones grandes sobre el anillo exterior
+  const m = new THREE.Mesh(lpGeo, new THREE.MeshStandardMaterial({ color:LP_COL, emissive:LP_COL, emissiveIntensity:.55, roughness:.25, metalness:.15, flatShading:true, transparent:true, opacity:.93 }));
+  m.scale.setScalar(34+Math.random()*8);
+  smalls.push({ m, a0:i*Math.PI/4, r:1000, y:HY, sp:.022, bob:.5, ph:i, rot:0, up:true });
+  scene.add(m);
+}
+
+/* ---------- planetas clicables ---------- */
+function planetTex(c1, c2){
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0,0,0,128); gr.addColorStop(0,c1); gr.addColorStop(1,c2);
+  g.fillStyle = gr; g.fillRect(0,0,256,128);
+  for(let i=0;i<14;i++){ g.fillStyle = 'rgba('+(Math.random()<.5?'255,255,255':'60,0,90')+','+(Math.random()*.18+.05)+')'; g.fillRect(0,Math.random()*128,256,Math.random()*10+2); }
+  return new THREE.CanvasTexture(c);
+}
+const planetMeshes = [];
+PLANETS.forEach(p => {
+  const grp = new THREE.Group(), a = p.pos[1]*Math.PI/180;
+  grp.position.set(Math.cos(a)*p.pos[0], p.pos[2], Math.sin(a)*p.pos[0]); grp.scale.setScalar(8);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.size,40,40), new THREE.MeshBasicMaterial({ map:planetTex(p.colors[0], p.colors[1]) }));
+  mesh.userData.planet = p; grp.add(mesh); planetMeshes.push(mesh);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:dot, color:new THREE.Color(p.colors[0]), transparent:true, opacity:.75, depthWrite:false, blending:THREE.AdditiveBlending }));
+  glow.scale.set(p.size*5, p.size*5, 1); grp.add(glow);
+  if(p.ring){
+    const rg = new THREE.Mesh(new THREE.RingGeometry(p.size*1.4, p.size*2.1, 64), new THREE.MeshBasicMaterial({ color:0xffc2f0, transparent:true, opacity:.6, side:THREE.DoubleSide }));
+    rg.rotation.x = Math.PI/2.4; grp.add(rg);
+  }
+  p._grp = grp; galaxy.add(grp);
+});
+
+/* ---------- interacción: tocar un planeta ---------- */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+const label = document.getElementById('label');
+function pick(cx, cy){
+  mouse.set(cx/innerWidth*2-1, -(cy/innerHeight)*2+1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(planetMeshes)[0];
+  return hit ? hit.object.userData.planet : null;
+}
+const modal = document.getElementById('modal');
+function openPlanet(p){
+  document.getElementById('mTitle').textContent = p.title || p.name;
+  document.getElementById('mText').textContent = p.text || '';
+  const pics = document.getElementById('mPics'); pics.innerHTML = '';
+  (p.images||[]).forEach(src => {
+    const img = document.createElement('img'); img.src = src; img.alt = p.name; img.loading = 'lazy';
+    img.onerror = () => { const d = document.createElement('div'); d.className = 'ph'; d.textContent = 'Sube tu foto como ' + src; img.replaceWith(d); };
+    pics.appendChild(img);
+  });
+  const links = document.getElementById('mLinks'); links.innerHTML = '';
+  (p.links||[]).forEach(l => { const a = document.createElement('a'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = l.label; links.appendChild(a); });
+  modal.classList.add('open'); document.getElementById('mClose').focus();
+}
+const closeModal = () => modal.classList.remove('open');
+document.getElementById('mClose').onclick = closeModal;
+modal.addEventListener('click', e => { if(e.target === modal) closeModal(); });
+addEventListener('keydown', e => { if(e.key === 'Escape') closeModal(); });
+
+let down = null, lastTap = 0;
+canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if(!down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 6) return;   // fue un arrastre, no un toque
+  const p = pick(e.clientX, e.clientY);
+  if(p){ openPlanet(p); return; }
+  const now = performance.now();
+  if(now-lastTap < 320) spawnHearts(e.clientX, e.clientY, 22);
+  lastTap = now;
+});
+canvas.addEventListener('pointermove', e => {
+  if(e.pointerType === 'touch') return;
+  const p = pick(e.clientX, e.clientY);
+  canvas.style.cursor = p ? 'pointer' : 'default';
+  if(p){ label.textContent = p.name; label.style.left = e.clientX+'px'; label.style.top = e.clientY+'px'; label.style.display = 'block'; }
+  else label.style.display = 'none';
+});
+
+/* ---------- corazones (doble toque en el fondo) ---------- */
+const fx = document.getElementById('fx'), ctx = fx.getContext('2d'), DPR = Math.min(2, devicePixelRatio||1), hearts = [];
+function resize(){
+  renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  fx.width = innerWidth*DPR; fx.height = innerHeight*DPR; fx.style.width = innerWidth+'px'; fx.style.height = innerHeight+'px';
+}
+addEventListener('resize', resize); resize();
+function spawnHearts(x,y,n){ x*=DPR; y*=DPR; for(let i=0;i<n;i++){ const a = Math.random()*Math.PI*2; hearts.push({x,y,vx:Math.cos(a)*(.6+Math.random()*.8),vy:-(.8+Math.random()*1.2),life:1,size:10+Math.random()*16,alt:Math.random()<.5}); } }
+function drawHeart(x,y,s,alt){
+  ctx.save(); ctx.translate(x,y); ctx.beginPath(); ctx.moveTo(0,-.25*s);
+  ctx.bezierCurveTo(.5*s,-.9*s,1.4*s,-.1*s,0,.9*s); ctx.bezierCurveTo(-1.4*s,-.1*s,-.5*s,-.9*s,0,-.25*s);
+  const g = ctx.createRadialGradient(0,0,0,0,0,s); const c0 = alt ? '255,226,77' : '170,95,255', c1 = alt ? '170,95,255' : '255,226,77';   // degradado morado ↔ amarillo
+  g.addColorStop(0,'rgba('+c0+',.95)'); g.addColorStop(.55,'rgba('+c1+',.6)'); g.addColorStop(1,'rgba('+c1+',0)');
+  ctx.fillStyle = g; ctx.fill(); ctx.restore();
+}
+function loopFx(){
+  ctx.clearRect(0,0,fx.width,fx.height);
+  for(let i=hearts.length-1;i>=0;i--){ const h = hearts[i]; h.x+=h.vx; h.y+=h.vy; h.vy-=.02; h.life-=.015;
+    ctx.globalAlpha = Math.max(0,h.life); drawHeart(h.x,h.y,h.size,h.alt); ctx.globalAlpha = 1; if(h.life<=0) hearts.splice(i,1); }
+  requestAnimationFrame(loopFx);
+} loopFx();
+
+/* ---------- animación ---------- */
+let drift = 0, prevT = performance.now()*.001; const vOff = new THREE.Vector3();
+(function animate(){
+  requestAnimationFrame(animate);
+  const t = performance.now()*.001;
+  drift = (drift + .0003) % 1; starTex.offset.set(drift, 0);
+  galaxy.rotation.y = t*.03;
+  const dt = Math.min(.05, t - prevT); prevT = t;
+  vOff.copy(camera.position).sub(controls.target);
+  const dist = vOff.length(), elev = Math.asin(Math.min(1, Math.max(0, vOff.y/dist)));
+  const sm = (a,b,x) => { x = Math.min(1, Math.max(0,(x-a)/(b-a))); return x*x*(3-2*x); };
+  const f = sm(.5,1.1,elev)*sm(1200,1900,dist);                  // 0 = anillos (de lado), 1 = espirales (arriba y lejos)
+  ringMat.opacity = 1 - .85*f; spiralMat.opacity = .55 + .45*f; discMat.opacity = .85*f; glowMat.opacity = .9*(1 - .9*f);
+  updateTrail(dt, t);
+  planetMeshes.forEach((m,i) => m.rotation.y = t*.3 + i);
+  heart.rotation.y = Math.sin(t*.35)*.55;                                       // se mece para que se note el 3D
+  const beat = 1 + Math.pow(Math.max(0, Math.sin(t*2.2)), 6)*.05; heart.scale.set(beat,beat,beat);
+  heart.position.y = HY + Math.sin(t*.8)*3;
+  heartSparkMat.opacity = .65 + .35*Math.sin(t*3.2);
+  smalls.forEach(h => { const a = h.a0 + t*h.sp;
+    h.m.position.set(Math.cos(a)*h.r, h.y + Math.sin(t*h.bob+h.ph)*3, Math.sin(a)*h.r);
+    if(h.up) h.m.rotation.set(0, Math.atan2(-h.m.position.x, -h.m.position.z), 0);   // fijos, de pie, mirando al centro
+    else h.m.quaternion.setFromAxisAngle(h.axis, h.w*t + h.ph); });
+  controls.update(); renderer.render(scene, camera);
+})();
+
+}catch(e){ showError('Error cargando la galaxia: '+e.message); console.error(e); }
+})();
+</script>
+</body>
+</html>
